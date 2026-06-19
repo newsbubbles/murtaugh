@@ -1,0 +1,6 @@
+# Murtaugh deterministic core — all CPU, all local.
+xatlas>=0.0.9      # primary unwrap engine (seam + unwrap + pack)
+trimesh>=4.0       # mesh + UV IO and geometry
+numpy>=1.23        # metric math (Jacobian SVD, etc.)
+matplotlib>=3.5    # UV-map layout images (uv_layout.py)
+# The bpy tier drives a local Blender install (4.3+/5.x) via subprocess — no pip needed.

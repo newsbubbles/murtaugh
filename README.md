@@ -1,77 +1,148 @@
+<div align="center">
+
 # murtaugh
 
 ### _"You unwrap it by the book, or you don't unwrap it at all."_
 
-**Automatic UV unwrapping for 3D meshes, driven by an LLM agent through deterministic engines and hard quality metrics, not screenshots.**
+**Automatic UV unwrapping for any 3D mesh, driven by an AI agent through deterministic engines and hard quality metrics, never screenshots.**
 
-Riggs's partner. Riggs rigs; Murtaugh lays the surface out flat. Together they take a generated mesh all the way to a textured, rigged, animated character.
+Riggs's partner. Riggs rigs the character; Murtaugh lays the surface out flat. Together they take a generated mesh all the way to textured, rigged, and animated.
 
-<p align="center">
-<img src="examples/uv/guard_checker.png" width="300" alt="Guard with a UV-grid checker mapped through Murtaugh's xatlas unwrap — even cells = low distortion"/>
-<img src="examples/uv/xatlas.png" width="300" alt="the Guard's UV layout (xatlas), 733 islands, bakeable"/>
-</p>
-<p align="center"><sub>Left: UV-grid checker through Murtaugh's unwrap (even cells = low distortion). Right: the UV layout.</sub></p>
+<img src="examples/uv/guard_checker.png" width="300" alt="the Guard with a UV-grid checker mapped through Murtaugh's unwrap"/>
+<img src="examples/uv/xatlas.png" width="300" alt="the Guard's UV layout"/>
 
-> Status: **working.** Deterministic core (metric layer + xatlas + bpy tier + orchestrator) is built and
-> proven on the datastorm Guard. One command:
-> ```
-> python src/murtaugh/murtaugh.py auto mesh.glb out/unwrapped.glb
-> ```
-> tries several strategies, validates each with hard metrics, and writes the best bakeable result.
-> See `notes/03-first-results.md` for the engine bake-off.
+<sub>Left: UV-grid checker through Murtaugh's unwrap (even cells = low distortion). Right: the resulting UV layout.</sub>
 
-## The problem
+</div>
 
-AI mesh generators (Hunyuan3D, TRELLIS, Tripo, Meshy, Rodin) produce meshes with **garbage UVs or none at all** — you can't texture them without re-unwrapping. UV unwrapping is the unglamorous gate between "I generated a mesh" and "I can put a texture on it."
+---
 
-And it's the *same kind of problem riggs solved*: pointing an LLM at a Blender MCP and asking it to place seams and judge distortion from screenshots does not work. Seam placement and distortion are continuous spatial properties of a 3D surface; a vision model can't reliably decide "cut here" or eyeball whether an island has 4% or 19% stretch. Verifying by screenshot is the same miserable, unreliable loop that made rigging-by-vision fail.
+## What it does
 
-## The approach (the riggs methodology, applied)
+You point it at a mesh, it gives you clean, bakeable UVs and a report card. One command:
 
-Don't make the LLM do the geometry by looking. Decompose, then give it solved engines and objective metrics:
+```bash
+python src/murtaugh/murtaugh.py auto mesh.glb out/unwrapped.glb
+```
 
-1. **Seam placement** — the hard, semantic part. LLM proposes seam strategy + anatomical hints (using deterministic landmark/symmetry detection, same as riggs); engines execute.
-2. **Flattening** — solved math (ABF / LSCM / SLIM / conformal parameterization). Run an engine.
-3. **Packing** — solved. Run an engine.
+It tries several unwrap strategies, scores each one with objective quality metrics, and writes the best **bakeable** result. No GPU, no API keys, no cloud. It runs entirely on your machine.
 
-- **Deterministic engines do the math**, not vision: **xatlas** (MIT; auto seam + unwrap + pack), **Blender bpy** via subprocess (SLIM unwrap, Pack Islands, Smart UV Project), **BFF / geometry-central** for premium per-chart flattening.
-- **Structured metric validation** turns "does it look right" into numbers — this is Murtaugh's moat (no turnkey UV-QA library exists). Hard gates: zero triangle flips, island overlap ≈ 0. Scores: symmetric Dirichlet energy, L2/L∞ stretch (Sander 2001), quasi-conformal distortion, area-distortion variance, packing efficiency, texel-density uniformity, island count, seam length.
-- **The LLM orchestrates and verifies**: classify mesh (organic vs hard-surface) → pick engine + seam strategy + pack settings → run → read the structured metric vector → iterate. Vision is reserved for one final checker-texture render sanity pass.
+This matters most for **AI-generated meshes** (Hunyuan3D, TRELLIS, Tripo, Meshy, Rodin), which ship with garbage UVs or none at all. UV unwrapping is the unglamorous gate between "I generated a mesh" and "I can put a texture on it."
 
-## Engines (from the landscape survey — see `notes/01-landscape.md`)
+## Why
+
+UV unwrapping is the same kind of problem riggs solved. Pointing an LLM at a Blender MCP and asking it to place seams and judge distortion from screenshots does not work: seam placement and distortion are continuous spatial properties of a 3D surface, a vision model can't reliably decide "cut here" or tell whether an island has 4% or 19% stretch, and verifying by screenshot is the same miserable loop that made rigging-by-vision fail.
+
+So Murtaugh doesn't make the model look. It decomposes the problem and gives the agent solved engines plus objective numbers:
+
+1. **Seam placement** is the hard, semantic part. The agent picks the strategy; engines execute.
+2. **Flattening** is solved math (ABF / LSCM / SLIM / conformal parameterization). Run an engine.
+3. **Packing** is solved. Run an engine.
+
+The agent orchestrates and verifies on structured data. Vision gets used once, for a final checker render.
+
+## Drive it with your Claude Code agent
+
+Murtaugh ships a skill (`.claude/skills/uv-unwrap/`) that Claude Code auto-discovers in this repo. Just talk to your agent:
+
+> **"Unwrap examples and tell me if it's bakeable."**
+
+> **"Fix the UVs on this mesh and show me the layout."**
+
+> **"Which unwrap method gives the least distortion on this character?"**
+
+The agent runs the engines, reads back the metric vector, iterates, and hands you a textureable mesh. It knows the gotchas (seam strategy dominates packing, fold detection is per-island) because they're baked into the skill.
+
+## How it works
+
+```
+mesh (glb/fbx/obj)
+  -> analyze     (organic vs hard-surface, symmetry, existing UVs)
+  -> unwrap      (engine: xatlas | bpy SLIM/Smart/ABF/conformal)
+  -> validate    (structured metric vector + hard gates)   <- the moat
+  -> [iterate if gates fail / distortion high]
+  -> checker render (one vision sanity pass)
+  -> textureable mesh
+```
+
+### Engines
 
 | Engine | Role | License | Commercial |
 |--------|------|---------|------------|
-| **xatlas** (xatlas-python) | primary: seam + unwrap + pack, no deps | MIT | ✅ |
-| **Blender bpy** (subprocess) | SLIM unwrap, Pack Islands, organic tier, stretch metrics | GPL (clean across process boundary) | ✅ |
-| **BFF / geometry-central** | premium per-chart conformal flatten + metric math | MIT | ✅ |
-| **libigl** | LSCM/ARAP/SLIM + Jacobian metric building blocks | MPL2 | ✅ |
-| **PartUV** | optional: part-aware seams for noisy AI meshes | code TBD; **weights = Objaverse (verify)** | ⚠️ gated |
+| **xatlas** (xatlas-python) | primary: seam + unwrap + pack, no deps, usually the winner | MIT | yes |
+| **Blender bpy** (headless) | SLIM unwrap, Pack Islands, organic tier, stretch metrics | GPL (clean via subprocess) | yes |
+| **BFF / geometry-central** | premium per-chart conformal flatten | MIT | yes |
+| **PartUV** | optional, experimental: part-aware seams for noisy AI meshes | weights = Objaverse (verify) | gated |
 
-ML isn't mature enough to lead (no leading neural method has commercial-clean released weights; the strong 2025 ones carry Objaverse data lineage). Lead deterministic; treat PartUV as an experimental engine option the LLM can select, gated by the same metrics.
+ML isn't mature enough to lead (the strong 2025 methods have no commercially-clean weights). Murtaugh leads deterministic and treats PartUV as an experimental engine the agent can select, gated by the same metrics. See `notes/01-landscape.md`.
+
+## The metric layer (the moat)
+
+There is no turnkey UV-QA library out there, so standardizing this is the actual product. `validate_uv.py` computes everything from the per-triangle map Jacobian and returns a structured vector, not a screenshot:
+
+- **Hard gates** (binary, must pass to be bakeable): zero folded triangles, island overlap ~ 0.
+- **Distortion:** symmetric Dirichlet energy (4.0 = perfect isometric), Sander L2/L∞ stretch, conformal, area-distortion uniformity.
+- **Layout:** packing efficiency, island count, seam length.
+
+## See it / validate locally (free, no GPU)
+
+```bash
+python src/murtaugh/murtaugh.py analyze  mesh.glb                 # mesh classification
+python src/murtaugh/murtaugh.py validate mesh.glb                 # the metric vector (the gate)
+python src/murtaugh/murtaugh.py render   mesh.glb out/check       # checker-texture render
+python src/murtaugh/uv_layout.py         mesh.glb out/uv.png "t"  # 2D UV-island image
+```
+
+**Proven on the datastorm Guard** (`notes/03-first-results.md`): the mesh's original Rodin UVs *fail* the bakeable gate (3 folded triangles vision would never catch). Murtaugh's `auto` produces a bakeable, near-isometric unwrap. The bake-off also showed the engines' real tradeoffs and pinned bpy's weakness to *seaming*, not flattening (bumping SLIM's seam threshold dropped its island count from 2,722 to 543).
 
 ## Pipeline fit
 ```
 mesh-gen  ->  Murtaugh (UV)  ->  texture  ->  Riggs (rig)  ->  animate
 ```
-Murtaugh fills the gap between generation and texturing. It's the sibling project to [riggs](../riggs).
-
-## Scope (honest)
-Functional, bakeable, low-distortion, non-overlapping, well-packed UVs for AI-asset / game / PBR pipelines, with LLM-guided seams. Not artist-final hero UVs hand-authored for a marquee character. The win is "good, automatic, verifiable UVs at scale," same as riggs was for rigging.
-
-## Roadmap
-- [x] Landscape survey (`notes/01-landscape.md`)
-- [x] Architecture + LLM tool surface (`notes/02-architecture.md`)
-- [x] **Metric layer** (the moat): `validate_uv.py` — gates (flips, overlap) + symmetric Dirichlet, Sander stretch, conformal, area CV, packing, islands
-- [x] **xatlas baseline** proven on the Guard (`notes/03-first-results.md`): Murtaugh's unwrap is *bakeable* where the original Rodin UVs weren't, with lower distortion
-- [x] **bpy subprocess tier** (Smart UV / SLIM / ABF / conformal + Pack Islands) via the lifted runner — runs headless; engine bake-off in `notes/03`. Finding: xatlas is the default; bpy's weakness is *seaming* (over-fragments), not flattening.
-- [x] **Orchestrator** (`murtaugh.py`: analyze / unwrap / validate / render / **auto**) — tries strategies, scores by the metric, picks the best bakeable result. Tuning SLIM's seam threshold to 60° fixed the over-seaming (2722 → 543 islands). + `uv-unwrap` agent skill.
-- [x] **`render_check.py`** checker-texture render (final vision sanity) + `uv_layout.py` UV-map images
-- [ ] Evaluate PartUV as an optional semantic-seam engine (GPU; would reuse riggs' RunPod harness)
-- [ ] Texel-density targets + a UDIM/multi-tile packing option
+Murtaugh fills the gap between generation and texturing. Sibling project to [riggs](https://github.com/newsbubbles/riggs).
 
 ## Compute
-The deterministic core (xatlas + bpy + validate) is **CPU-only and runs fully local** — no GPU, no
-cloud. The only piece that would need a GPU is the optional **PartUV** ML engine; when added, it reuses
-[riggs](../riggs)' RunPod harness (provision a pod → run → grab the output), factored into a shared
-cloud helper. So the cloud fallback exists exactly where it's needed and nowhere it isn't.
+The deterministic core (xatlas + bpy + validate) is **CPU-only and fully local**. The only piece that would need a GPU is the optional PartUV engine, which would reuse riggs' RunPod harness. So the cloud fallback exists exactly where it's needed and nowhere it isn't.
+
+## Repo layout
+```
+src/murtaugh/
+  murtaugh.py              orchestrator + CLI (analyze / unwrap / validate / render / auto)
+  validate_uv.py           the metric layer (the moat)
+  uv_layout.py             UV-map images
+  blender_runner.py        headless Blender launcher (lifted from riggs)
+  engines/xatlas_unwrap.py primary deterministic engine
+  bpy_scripts/             unwrap_bpy (SLIM/Smart/ABF/conformal), render_check (checker)
+.claude/skills/uv-unwrap/  the agent skill
+examples/uv/               sample UV layouts + checker render
+notes/                     landscape survey, architecture, first-results bake-off
+```
+
+## Setup
+```bash
+git clone git@github.com:newsbubbles/murtaugh.git && cd murtaugh
+pip install -r requirements.txt    # xatlas, trimesh, numpy, matplotlib
+# Blender (any 4.3+/5.x) on PATH or $MURTAUGH_BLENDER for the bpy tier
+```
+
+## Scope (honest)
+Functional, bakeable, low-distortion, non-overlapping, well-packed UVs for AI-asset, game, and PBR pipelines, with agent-guided seams. Not artist-final hero UVs hand-authored for a marquee character. The win is good, automatic, verifiable UVs at scale, same as riggs was for rigging.
+
+## Roadmap
+- [x] Landscape survey + architecture (`notes/`)
+- [x] Metric layer (the moat): `validate_uv.py`
+- [x] xatlas engine + bpy tier (SLIM / Smart / ABF / conformal + Pack Islands)
+- [x] Orchestrator with metric-scored `auto` strategy selection + checker render + UV-map images
+- [x] `uv-unwrap` agent skill
+- [ ] Evaluate PartUV as an optional semantic-seam engine (GPU; reuses riggs' RunPod harness)
+- [ ] Texel-density targets + UDIM / multi-tile packing
+
+## Acknowledgements
+[xatlas](https://github.com/jpcy/xatlas) does the heavy lifting, with [Blender](https://www.blender.org/) for the organic tier and the geometry-processing community for the parameterization math ([BFF](https://github.com/GeometryCollective/boundary-first-flattening), [geometry-central](https://github.com/nmwsharp/geometry-central), libigl). Built to be driven by [Claude Code](https://claude.com/claude-code). Sibling to [riggs](https://github.com/newsbubbles/riggs).
+
+## License
+MIT (see [LICENSE](LICENSE)). Engines are pulled/used at runtime and carry their own licenses; the UVs you produce are yours.
+
+---
+
+<div align="center"><sub>Riggs handles the bones. Murtaugh handles the surface. By the book.</sub></div>

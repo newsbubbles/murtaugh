@@ -1,0 +1,23 @@
+# SECRETS — never commit
+.env
+*.env
+!.env.example
+
+__pycache__/
+*.pyc
+.venv/
+venv/
+*.egg-info/
+build/
+dist/
+
+# work outputs
+out/
+tmp/
+*.blend1
+
+# engine checkouts / model weights (pulled at runtime, vendored separately)
+/engines/
+*.ckpt
+*.pth
+*.safetensors

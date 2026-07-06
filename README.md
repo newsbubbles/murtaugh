@@ -97,9 +97,10 @@ python src/murtaugh/uv_layout.py         mesh.glb out/uv.png "t"  # 2D UV-island
 
 ## Pipeline fit
 ```
-mesh-gen  ->  Murtaugh (UV)  ->  texture  ->  Riggs (rig)  ->  animate
+mesh-gen  ->  Murtaugh (UV)  ->  texture  ->  Riggs (rig)  ->  Getz (animate)
 ```
-Murtaugh fills the gap between generation and texturing. Sibling project to [riggs](https://github.com/newsbubbles/riggs).
+Murtaugh fills the gap between generation and texturing. Sibling project to
+[riggs](https://github.com/newsbubbles/riggs) and [getz](https://github.com/newsbubbles/getz).
 
 ## Compute
 The deterministic core (xatlas + bpy + validate) is **CPU-only and fully local**. The only piece that would need a GPU is the optional PartUV engine, which would reuse riggs' RunPod harness. So the cloud fallback exists exactly where it's needed and nowhere it isn't.
@@ -137,8 +138,21 @@ Functional, bakeable, low-distortion, non-overlapping, well-packed UVs for AI-as
 - [ ] Evaluate PartUV as an optional semantic-seam engine (GPU; reuses riggs' RunPod harness)
 - [ ] Texel-density targets + UDIM / multi-tile packing
 
+## The family
+
+murtaugh is the second of three Lethal Weapon siblings that take an AI-generated mesh all the
+way to a living game character:
+
+| project | job |
+|---|---|
+| [**riggs**](https://github.com/newsbubbles/riggs) | auto-rig + auto-weight any humanoid mesh |
+| **murtaugh** | automatic UV unwrapping through deterministic engines and hard quality metrics |
+| [**getz**](https://github.com/newsbubbles/getz) | make it move: browser playground + video/webcam mocap + record/loop + a bridge into the game |
+
+Riggs rigs it, Murtaugh unwraps it, Getz gets it moving.
+
 ## Acknowledgements
-[xatlas](https://github.com/jpcy/xatlas) does the heavy lifting, with [Blender](https://www.blender.org/) for the organic tier and the geometry-processing community for the parameterization math ([BFF](https://github.com/GeometryCollective/boundary-first-flattening), [geometry-central](https://github.com/nmwsharp/geometry-central), libigl). Built to be driven by [Claude Code](https://claude.com/claude-code). Sibling to [riggs](https://github.com/newsbubbles/riggs).
+[xatlas](https://github.com/jpcy/xatlas) does the heavy lifting, with [Blender](https://www.blender.org/) for the organic tier and the geometry-processing community for the parameterization math ([BFF](https://github.com/GeometryCollective/boundary-first-flattening), [geometry-central](https://github.com/nmwsharp/geometry-central), libigl). Built to be driven by [Claude Code](https://claude.com/claude-code). Sibling to [riggs](https://github.com/newsbubbles/riggs) and [getz](https://github.com/newsbubbles/getz).
 
 ## License
 MIT (see [LICENSE](LICENSE)). Engines are pulled/used at runtime and carry their own licenses; the UVs you produce are yours.
